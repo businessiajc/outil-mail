@@ -220,7 +220,7 @@ d.addEventListener('keydown',function(e){if(e.key==='Escape')close()})})();</scr
 <p>Mesure faite le 6 novembre 2026 par requêtes DNS publiques (DNS over HTTPS) sur le domaine principal de 50 organisations françaises connues : 15 sites de l’État et du Parlement, 16 grandes entreprises, 8 médias, 11 acteurs du commerce et des services. Aucune donnée privée, aucun envoi de message : on lit seulement ce que chaque domaine publie.</p>
 <h2 id="resultats">Résultats</h2>
 <ul>
-<li>DMARC publié : 48 domaines sur 50. Absents : service-public.fr et education.gouv.fr.</li>
+<li>DMARC publié : 48 domaines sur 50. Absents au 6 novembre : service-public.fr et education.gouv.fr. Relecture du 29 novembre : service-public.fr publie un DMARC en p=none ; education.gouv.fr n'en a toujours pas. Je ne sais pas si le premier l'a ajouté entre-temps ou si ma lecture du 6 avait échoué (mon script confondait alors panne DNS et absence). Les autres chiffres de la page datent du 6 novembre.</li>
 <li>Politique reject : 29. Quarantine : 12. None (surveillance seule) : 7.</li>
 <li>Adresse de rapports (rua) présente : 43 sur 50. Les 7 autres n’exploitent donc aucun rapport agrégé, ou le font ailleurs.</li>
 <li>MTA-STS publié : 1 seul (danone.com).</li>
