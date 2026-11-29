@@ -274,7 +274,7 @@ d.addEventListener('keydown',function(e){if(e.key==='Escape')close()})})();</scr
 <div><h4>Pages</h4><ul><li><a href="index.html">Vérificateur</a></li><li><a href="erreurs.html">Erreurs courantes</a></li><li><a href="spf-google-microsoft.html">SPF Google et Microsoft</a></li><li><a href="cotisations-micro.html">Calculateur micro-entreprise</a></li><li><a href="franchise-tva.html">Franchise de TVA</a></li><li><a href="generateur-dmarc.html">Générateur DMARC</a></li><li><a href="budget-spf.html">Budget SPF</a></li><li><a href="script-audit.html">Script d&#x27;audit</a></li><li><a href="barometre.html">Baromètre</a></li><li><a href="analyseur-rapport-dmarc.html">Analyseur de rapport</a></li><li><a href="analyseur-entetes.html">Analyseur d&#x27;en-têtes</a></li><li><a href="alignement-dmarc.html">Alignement DMARC</a></li><li><a href="verifier-lien-reservation.html">Lien Booking ou Airbnb</a></li></ul></div>
 <div><h4>Méthode et sources</h4><ul><li><a href="https://www.rfc-editor.org/rfc/rfc7208" rel="noopener">RFC 7208 — SPF</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc6376" rel="noopener">RFC 6376 — DKIM</a></li><li><a href="https://www.rfc-editor.org/rfc/rfc9989" rel="noopener">RFC 9989 — DMARC</a></li></ul><p style="margin-top:8px">Lecture des enregistrements DNS publics via dns.google, puis cloudflare-dns.com en secours.</p><h4 style="margin-top:14px">Du même éditeur</h4><ul><li><a href="https://businessiajc.github.io/outils-tpe/">Outils TPE</a></li><li><a href="https://businessiajc.github.io/outils-tpe/prix-marge.html">Prix de vente et marge</a></li><li><a href="https://businessiajc.github.io/outils-tpe/net-micro.html">Net d&#x27;un CA en micro</a></li><li><a href="https://businessiajc.github.io/fiches-it/">Fiches réseau &amp; cyber</a></li><li><a href="https://businessiajc.github.io/fiches-it/fiche-ports.html">Fiche ports et protocoles</a></li><li><a href="https://businessiajc.github.io/fiches-it/fiche-osi.html">Fiche OSI et TCP/IP</a></li></ul></div>
 </div>
-<div class="legal"><p>Information générale, ni audit de sécurité ni conseil professionnel. Aucun cookie, aucune donnée enregistrée. <a href="mentions.html">Mentions légales</a> · <a href="mailto:businessia.jc@gmail.com">Contact</a> · Mis à jour le 24 novembre 2026.</p></div>
+<div class="legal"><p>Information générale, ni audit de sécurité ni conseil professionnel. Aucun cookie, aucune donnée enregistrée. <a href="mentions.html">Mentions légales</a> · <a href="mailto:businessia.jc@gmail.com">Contact</a> · Mis à jour le 29 novembre 2026.</p></div>
 </div></footer>
 <script>
 const SEL=["default","google","selector1","selector2","k1","k2","k3","s1","s2","mail","dkim","smtp","smtpapi","mandrill","mailo","scph0319","everlytickey1","everlytickey2","zoho","zmail","protonmail","protonmail2","protonmail3","fm1","fm2","fm3","sig1","key1","key2","mx","pic","krs","mailjet","sib","brevo","cm","hs1","hs2","mxvault","dkim1","dkim2","ovh","ox","sendinblue","amazonses","mta"];
@@ -282,7 +282,7 @@ async function doh(name,type){
   const urls=[`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`,
               `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`];
   for(const u of urls){
-    try{const r=await fetch(u,{headers:{accept:"application/dns-json"}});if(!r.ok)continue;return await r.json();}catch(e){}
+    try{const r=await fetch(u,{headers:{accept:"application/dns-json"}});if(!r.ok)continue;const j=await r.json();if(j.Status===0||j.Status===3)return j;}catch(e){}
   }
   return null;
 }
@@ -292,6 +292,7 @@ const LBL={ok:"Conforme",warn:"À surveiller",ko:"À corriger"};
 function item(st,title,sub,msg,raw,fix){
   return {st,html:`<article class="check ${st}"><header><h3>${title}<small>${sub}</small></h3><span class="chip ${st}">${LBL[st]}</span></header><p>${msg}</p>${raw?`<div class="rec"><span>${esc(raw)}</span><button type="button" data-copytext="${esc(raw)}">Copier</button></div>`:""}${fix?`<div class="fix"><b>Que faire :</b> ${fix}</div>`:""}</article>`};
 }
+const cleDkim=x=>{const v=x.replace(/\s/g,"");return !/^v=(spf1|dmarc1)/i.test(v)&&/(^|;)p=[A-Za-z0-9+\/]{20,}/.test(v)};
 async function spfCount(dom,seen,depth){
   if(seen.has(dom)||depth>10)return {n:0,err:depth>10?"profondeur excessive":""};
   seen.add(dom);
@@ -306,7 +307,7 @@ async function spfCount(dom,seen,depth){
   }
   return {n,err};
 }
-function clean(v){return v.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/^.*@/,"").split("/")[0].split("?")[0]}
+function clean(v){return v.trim().toLowerCase().replace(/^https?:\/\//,"").replace(/^.*@/,"").split("/")[0].split("?")[0].split("#")[0].replace(/\.$/,"").replace(/^www\.(?=[^.]+\.)/,"")}
 async function check(d){
   const [mx,spf,dm]=await Promise.all([doh(d,"MX"),doh(d,"TXT"),doh("_dmarc."+d,"TXT")]);
   if(!mx||!spf||!dm)return {err:item("ko","Lecture DNS impossible","Service DNS","Impossible de joindre le service DNS public. Réessayez dans un instant.").html};
@@ -332,7 +333,7 @@ async function check(d){
     res.push(item(c,"SPF","Expéditeurs autorisés",m,s,fix));}
   /* DKIM */
   const found=[];
-  await Promise.all(SEL.map(async s=>{const r=await doh(s+"._domainkey."+d,"TXT");const t=r&&txt(r.Answer).find(x=>/v=DKIM1|k=rsa|p=/i.test(x));if(t)found.push(s+" → "+t.slice(0,90)+"…");}));
+  await Promise.all(SEL.map(async s=>{const r=await doh(s+"._domainkey."+d,"TXT");const t=r&&txt(r.Answer).find(cleDkim);if(t)found.push(s+" → "+t.slice(0,90)+"…");}));
   res.push(found.length?item("ok","DKIM","Signature des messages","Signature DKIM trouvée pour "+found.length+" sélecteur(s).",found.join("\n")):item("warn","DKIM","Signature des messages","Aucune clé DKIM trouvée parmi les "+SEL.length+" sélecteurs courants testés. Cela ne prouve pas que DKIM est absent : votre prestataire utilise peut-être un autre sélecteur.","","Vérifiez dans l'interface de votre messagerie (Google Workspace, Microsoft 365, OVH…) que la signature DKIM est activée."));
   /* DMARC */
   const dmr=txt(dm.Answer).filter(t=>/^v=DMARC1/i.test(t));
@@ -351,7 +352,7 @@ async function check(d){
       else if(n===0&&!ty&&p&&p!=="none"){m+=" <code>pct=0</code> sans <code>t=y</code> : la RFC 9989 remplace <code>pct=0</code> par <code>t=y</code>.";if(c==="ok")c="warn";fix=(fix?fix+" ":"")+"Ajoutez <code>t=y</code> à côté de <code>pct=0</code> : les anciens récepteurs ignorent <code>t</code>, les nouveaux le lisent.";}}
     res.push(item(c,"DMARC","Politique et rapports",m,t,fix));}
   /* MX */
-  const mxs=(mx.Answer||[]).filter(x=>x.type===15);
+  const mxs=(mx.Answer||[]).filter(x=>x.type===15&&!/^\d+\s+\.?$/.test(x.data));
   res.push(mxs.length?item("ok","MX","Réception des e-mails","Le domaine a "+mxs.length+" serveur(s) de réception.",mxs.map(x=>x.data).join("\n")):item("warn","MX","Réception des e-mails","Aucun enregistrement MX : ce domaine ne reçoit pas d'e-mails. C'est normal s'il ne sert qu'à envoyer, ou s'il n'a pas de messagerie."));
   return {res};
 }

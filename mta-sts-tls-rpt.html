@@ -333,6 +333,9 @@ if(typeof document!=='undefined'){
     var u=function(h){return h+'?name='+encodeURIComponent(name)+'&type='+type;};
     return fetch(u('https://dns.google/resolve'),{headers:{accept:'application/dns-json'}}).then(function(r){return r.json();}).catch(function(){
       return fetch(u('https://cloudflare-dns.com/dns-query'),{headers:{accept:'application/dns-json'}}).then(function(r){return r.json();});
+    }).then(function(j){
+      if(j.Status!==0&&j.Status!==3)throw new Error('DNS');
+      return j;
     });
   }
   function txts(j){return (j.Answer||[]).filter(function(a){return a.type===16;}).map(function(a){return mtsParseTxt(a.data);});}

@@ -322,6 +322,7 @@ if(typeof document!=='undefined'){
     var o=document.getElementById('g-out');
     if(!d){o.textContent='Saisissez d\'abord un domaine.';return;}
     q(d,'MX','https://dns.google/resolve').catch(function(){return q(d,'MX','https://cloudflare-dns.com/dns-query');}).then(function(j){
+      if(j.Status!==0&&j.Status!==3)throw new Error('DNS');
       var a=(j.Answer||[]).filter(function(x){return x.type===15;}).map(function(x){return x.data.split(' ')[1].replace(/\.$/,'').toLowerCase();});
       if(!a.length){o.textContent='Aucun MX trouvé pour '+d+'.';return;}
       document.getElementById('g-mxl').value=a.join('\n');

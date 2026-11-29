@@ -10,18 +10,23 @@ SELECTEURS = ["default","google","selector1","selector2","k1","k2","k3","s1","s2
  "zoho","zmail","cm","mxvault","everlytickey1","everlytickey2","dk","email","key1","key2",
  "sig1","m1","mailo","brevo","mailjet","sendgrid","amazonses","ovh","ionos"]
 
+class ErreurDNS(Exception):
+    """Réponse DNS illisible ou domaine inexistant : on ne conclut jamais « absent » dans ce cas."""
+
 def doh(nom, typ="TXT"):
     url = "https://dns.google/resolve?" + urllib.parse.urlencode({"name": nom, "type": typ})
     for _ in range(3):
         try:
-            return json.load(urllib.request.urlopen(url, timeout=20))
+            r = json.load(urllib.request.urlopen(url, timeout=20))
         except Exception:
-            pass
-    return None
+            continue
+        if r.get("Status") in (0, 3):  # 0 = réponse, 3 = nom inexistant ; le reste est une panne
+            return r
+    raise ErreurDNS(f"lecture DNS impossible pour {nom} ({typ}) : réessayer, aucune conclusion possible")
 
 def txt(nom):
     r = doh(nom)
-    if not r or "Answer" not in r:
+    if "Answer" not in r:
         return []
     return [a["data"].replace('" "', "").strip('"') for a in r["Answer"] if a.get("type") == 16]
 
@@ -47,7 +52,10 @@ def cout_spf(d, vus=None, prof=0):
                 notes.append("boucle ou profondeur : " + cible)
                 continue
             vus.add(cible)
-            c, nn = cout_spf(cible, vus, prof + 1)
+            try:
+                c, nn = cout_spf(cible, vus, prof + 1)
+            except ErreurDNS:
+                c, nn = 0, ["include illisible, décompte partiel : " + cible]
             n += c
             notes += nn
         elif re.match(r"(a|mx|ptr|exists)(:|/|$)", m2):
@@ -64,17 +72,34 @@ def dmarc(d):
             return v
     return None
 
+def cle_dkim(v):
+    """Vraie clé publiée : ni SPF ou DMARC joker, ni clé révoquée (p= vide, RFC 6376 section 3.6.1)."""
+    v = re.sub(r"\s", "", v)
+    return not re.match(r"v=(spf1|dmarc1)", v, re.I) and bool(re.search(r"(?:^|;)p=[A-Za-z0-9+/]{20,}", v))
+
+def domaine_propre(v):
+    """Accepte une adresse de site ou d'e-mail collée telle quelle."""
+    v = re.sub(r"^[a-z]+://", "", v.strip().lower()).split("@")[-1]
+    v = re.split(r"[/?#:]", v)[0].rstrip(".")
+    return v[4:] if v.startswith("www.") and v.count(".") >= 2 else v
+
 def dkim(d):
     trouves = []
     for s in SELECTEURS:
-        for v in txt(f"{s}._domainkey.{d}"):
-            if "p=" in v or "v=DKIM1" in v:
+        try:
+            valeurs = txt(f"{s}._domainkey.{d}")
+        except ErreurDNS:
+            continue
+        for v in valeurs:
+            if cle_dkim(v):
                 trouves.append(s)
                 break
     return trouves
 
 def audit(d):
-    d = d.strip().lower().rstrip(".")
+    d = domaine_propre(d)
+    if doh(d, "MX").get("Status") == 3:
+        raise ErreurDNS(f"{d} : ce domaine n'existe pas (faute de frappe ?)")
     res = {"domaine": d, "problemes": []}
     s = spf(d)
     res["spf"] = s
@@ -104,14 +129,20 @@ def audit(d):
     res["dkim_selecteurs"] = dkim(d)
     if not res["dkim_selecteurs"]:
         res["dkim_note"] = "aucun sélecteur courant trouvé parmi %d testés (cela ne prouve pas l'absence de DKIM)" % len(SELECTEURS)
-    res["mta_sts"] = any(v.startswith("v=STSv1") for v in txt("_mta-sts." + d))
+    try:
+        res["mta_sts"] = any(v.startswith("v=STSv1") for v in txt("_mta-sts." + d))
+    except ErreurDNS:
+        res["mta_sts"] = None
     return res
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
         sys.exit(__doc__)
-    sortie = [audit(a) for a in args]
+    try:
+        sortie = [audit(a) for a in args]
+    except ErreurDNS as e:
+        sys.exit(str(e))
     if "--json" in sys.argv:
         print(json.dumps(sortie, ensure_ascii=False, indent=2))
     else:
@@ -120,7 +151,7 @@ if __name__ == "__main__":
             print("SPF   :", r["spf"], "| requêtes DNS :", r.get("spf_requetes", "-"))
             print("DMARC :", r["dmarc"])
             print("DKIM  :", ", ".join(r["dkim_selecteurs"]) or r.get("dkim_note"))
-            print("MTA-STS :", "oui" if r["mta_sts"] else "non")
+            print("MTA-STS :", {True: "oui", False: "non", None: "illisible"}[r["mta_sts"]])
             for p in r["problemes"]:
                 print(" !", p)
             if not r["problemes"]:
